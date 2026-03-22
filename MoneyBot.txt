@@ -1,0 +1,206 @@
+// Initialization function
+function onInit() {
+    resetLastError();
+    return true; // Return success
+}
+
+// Deinitialization function
+function onDeinit(reason) {
+    // Deinitialization code here
+}
+
+// Tick function (called on every price update)
+function onTick() {
+    // Parameters
+    let pip_size = getPipSize();  // Determine pip size based on symbol
+    let atr_period = 14;          // Period for the ATR indicator
+    let symbol = getSymbol();     // Get the current symbol
+    let max_trades_per_day = 3;
+    let trade_count = getTradeCount(); // Get the number of trades for today
+    let est_time = getESTTime();  // Get the current EST time
+    let buy_signal, sell_signal;
+    let lot_size;
+    let stop_loss, take_profit;
+    let trailing_stop_pips = 200; // Trailing stop in pips
+
+    // Make sure the robot runs only between midnight and 11:00 AM EST
+    if (est_time < "00:00" || est_time > "11:00") return;
+
+    // Do not proceed if max trades for the day are reached
+    if (trade_count >= max_trades_per_day) return;
+
+    // Calculate SMA values
+    let sma_values = calculateSMA();
+    let yellow_sma = sma_values.yellow_sma;
+    let red_sma = sma_values.red_sma;
+    let blue_sma = sma_values.blue_sma;
+
+    // Calculate ATR value
+    let atr_value = calculateATR(atr_period);
+    if (atr_value < 1.00) return; // ATR filter: only trade if ATR > 1.00
+
+    // Entry logic for a buy signal
+    buy_signal = isBuySignal(yellow_sma, red_sma, blue_sma);
+    if (buy_signal) {
+        lot_size = calculateLotSize();
+        stop_loss = calculateStopLoss('BUY', pip_size);
+        take_profit = calculateTakeProfit('BUY', pip_size);
+
+        // Place the buy order
+        placeBuyOrder(symbol, lot_size, stop_loss, take_profit);
+
+        // Enable trailing stop
+        setTrailingStop(symbol, lot_size, trailing_stop_pips * pip_size, 'BUY');
+    }
+
+    // Entry logic for a sell signal
+    sell_signal = isSellSignal(yellow_sma, red_sma, blue_sma);
+    if (sell_signal) {
+        lot_size = calculateLotSize();
+        stop_loss = calculateStopLoss('SELL', pip_size);
+        take_profit = calculateTakeProfit('SELL', pip_size);
+
+        // Place the sell order
+        placeSellOrder(symbol, lot_size, stop_loss, take_profit);
+
+        // Enable trailing stop
+        setTrailingStop(symbol, lot_size, trailing_stop_pips * pip_size, 'SELL');
+    }
+}
+
+// Calculate SMA values (yellow, red, blue)
+function calculateSMA() {
+    let yellow_sma = getSMA('YELLOW', 50); // Assuming 50-period yellow SMA
+    let red_sma = getSMA('RED', 10);       // Assuming 10-period red SMA
+    let blue_sma = getSMA('BLUE', 20);     // Assuming 20-period blue SMA
+
+    return {
+        yellow_sma: yellow_sma,
+        red_sma: red_sma,
+        blue_sma: blue_sma
+    };
+}
+
+// Check if buy signal is valid
+function isBuySignal(yellow_sma, red_sma, blue_sma) {
+    let price = getPrice();
+    return price > yellow_sma && red_sma > blue_sma; // Buy signal condition
+}
+
+// Check if sell signal is valid
+function isSellSignal(yellow_sma, red_sma, blue_sma) {
+    let price = getPrice();
+    return price < yellow_sma && red_sma < blue_sma; // Sell signal condition
+}
+
+// Calculate lot size based on risk management
+function calculateLotSize() {
+    let balance = getAccountBalance();
+    let risk_percentage = 0.02; // Example risk percentage
+    return (balance * risk_percentage) / 10000; // Example lot size calculation
+}
+
+// Calculate stop loss based on the signal candle
+function calculateStopLoss(orderType, pip_size) {
+    let signal_candle_price = getSignalCandlePrice(orderType);
+    let stop_loss_buffer = 20 * pip_size; // Example: 20 pips behind the signal candle
+
+    if (orderType === 'BUY') {
+        return signal_candle_price - stop_loss_buffer;
+    } else if (orderType === 'SELL') {
+        return signal_candle_price + stop_loss_buffer;
+    }
+}
+
+// Calculate take-profit based on the strategy's tier system
+function calculateTakeProfit(orderType, pip_size) {
+    let take_profit_pips = 500; // Take profit at 500 pips by default (Tier 2)
+
+    if (orderType === 'BUY') {
+        return getPrice() + take_profit_pips * pip_size;
+    } else if (orderType === 'SELL') {
+        return getPrice() - take_profit_pips * pip_size;
+    }
+}
+
+// Place a buy order
+function placeBuyOrder(symbol, lot_size, stop_loss, take_profit) {
+    sendOrder('BUY', symbol, lot_size, stop_loss, take_profit, "SMA Buy");
+}
+
+// Place a sell order
+function placeSellOrder(symbol, lot_size, stop_loss, take_profit) {
+    sendOrder('SELL', symbol, lot_size, stop_loss, take_profit, "SMA Sell");
+}
+
+// Enable trailing stop for buy or sell orders
+function setTrailingStop(symbol, lot_size, trailing_stop_pips, orderType) {
+    let currentPrice = getPrice();
+    let stopPrice;
+
+    if (orderType === 'BUY') {
+        stopPrice = currentPrice - trailing_stop_pips;
+    } else if (orderType === 'SELL') {
+        stopPrice = currentPrice + trailing_stop_pips;
+    }
+
+    modifyOrder(symbol, lot_size, stopPrice); // Modify order with the new stop loss
+}
+
+// Placeholder functions for platform-specific implementations
+function resetLastError() {
+    // Platform-specific implementation
+}
+
+function getSymbol() {
+    // Platform-specific implementation
+    return 'EURUSD'; // Example symbol
+}
+
+function getPrice() {
+    // Platform-specific implementation
+    return 1.1000; // Example price
+}
+
+function getAccountBalance() {
+    // Platform-specific implementation
+    return 10000; // Example account balance
+}
+
+function calculateATR(period) {
+    // Platform-specific implementation
+    return 1.05; // Example ATR value
+}
+
+function getSMA(color, period) {
+    // Platform-specific implementation to calculate SMA
+    return 1.1000; // Example value
+}
+
+function getPipSize() {
+    // Platform-specific implementation to get the pip size
+    return 0.0001; // Example pip size
+}
+
+function getTradeCount() {
+    // Platform-specific implementation to get the number of trades today
+    return 0; // Example, no trades placed yet
+}
+
+function getESTTime() {
+    // Platform-specific implementation to get current EST time
+    return "09:00"; // Example time (9:00 AM EST)
+}
+
+function getSignalCandlePrice(orderType) {
+    // Platform-specific implementation to get the signal candle price
+    return 1.1000; // Example signal candle price
+}
+
+function sendOrder(type, symbol, lot_size, stop_loss, take_profit, comment) {
+    // Platform-specific implementation to send a market order
+}
+
+function modifyOrder(symbol, lot_size, new_stop_price) {
+    // Platform-specific implementation to modify an existing order
+}
